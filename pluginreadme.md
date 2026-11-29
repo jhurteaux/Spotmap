@@ -132,6 +132,12 @@ Yes. Use the built-in GPX manager to upload and organize GPX files. Tracks, rout
 
 Spotmap uses Leaflet and supports any XYZ tile provider. OpenStreetMap is included by default. Optional providers include Mapbox, Thunderforest, LINZ (New Zealand topos), IGN France, UK Ordnance Survey, USGS, OpenSeaMap, and ESRI Ocean layers. You can also add any custom tile URL. Browse available maps at [leaflet-providers](https://leaflet-extras.github.io/leaflet-providers/preview/) and [OpenStreetMap wiki](https://wiki.openstreetmap.org/wiki/Tiles).
 
+### Why do OpenStreetMap tiles show a usage policy warning?
+
+OpenStreetMap may return a warning image instead of a tile when requests do not meet its [tile usage policy](https://operations.osmfoundation.org/policies/tiles/). In your browser's Network inspector, select a request to `tile.openstreetmap.org` and check its request headers for a `Referer` and its response headers for `X-Blocked`. A warning image can have HTTP status 200.
+
+If the Referer is missing, check the page's `Referrer-Policy` header or meta tag, privacy extensions, and any proxy or VPN that might strip it. Use a policy that permits the Referer for tile requests; do not send fabricated Referer headers. This can affect local WordPress installations as well as public sites. If the Referer is present, follow the reason in `X-Blocked` and the tile usage policy, or choose another tile provider.
+
 ### Is Spotmap suitable for shared hosting?
 
 Yes, cpu and memory usage is kept intentially low so that the plugin works well on shared hosting. For future data sources like Zoleo, AIS and Flarm there will be a small web service that fetches points and interacts with your webpage 

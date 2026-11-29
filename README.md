@@ -27,8 +27,8 @@ For details on features, installation, usage, and frequently asked questions, se
 
 Make sure you have the following installed before starting:
 
-- **Node.js** (v18 or later recommended) — [nodejs.org](https://nodejs.org)
-- **npm** (comes with Node.js)
+- **Node.js 24.18 or later in the 24.x line** (CI uses Node 24) — [nodejs.org](https://nodejs.org)
+- **npm 11.16 or later** (comes with Node.js)
 - **Docker** — required by `wp-env` to run a local WordPress instance ([docker.com](https://www.docker.com/get-started))
 
 ### First-time setup

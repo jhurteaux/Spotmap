@@ -76,9 +76,9 @@ const PostLocationMap = forwardRef( function PostLocationMap(
         );
         mapRef.current = map;
 
-        L.tileLayer( 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        L.tileLayer( 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             attribution:
-                '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+                '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
             maxZoom: 19,
         } ).addTo( map );
 

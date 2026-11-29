@@ -82,10 +82,10 @@ return [
         ],
         'openstreetmap' => [
             'label' => 'OpenStreetMap',
-            'url' => 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+            'url' => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
             'options' => [
                 'maxZoom' => 19,
-                'attribution' => "© <a href='https://openstreetmap.org/copyright/'>OpenStreetMap</a>",
+                'attribution' => "© <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> contributors",
             ],
         ],
         'opentopomap' => [

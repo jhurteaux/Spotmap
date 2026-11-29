@@ -95,6 +95,15 @@ class SpotmapAdminTest extends WP_UnitTestCase
         $this->assertArrayHasKey('openstreetmap', $maps);
     }
 
+    public function test_openstreetmap_uses_official_tile_url_and_attribution(): void
+    {
+        $map = self::$admin->get_maps()['openstreetmap'];
+
+        $this->assertSame('https://tile.openstreetmap.org/{z}/{x}/{y}.png', $map['url']);
+        $this->assertStringContainsString('https://www.openstreetmap.org/copyright', $map['options']['attribution']);
+        $this->assertStringContainsString('contributors', $map['options']['attribution']);
+    }
+
     public function test_get_maps_excludes_maps_requiring_missing_token(): void
     {
         // Ensure mapbox token is not set.

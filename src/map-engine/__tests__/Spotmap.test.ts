@@ -152,7 +152,7 @@ function buildSpotmapjsobj() {
         maps: {
             openstreetmap: {
                 label: 'OpenStreetMap',
-                url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+                url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                 options: {},
                 wms: false,
             },

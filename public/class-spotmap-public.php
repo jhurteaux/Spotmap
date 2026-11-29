@@ -227,15 +227,12 @@ class Spotmap_Public{
 		return '<div id="'.$options['mapId'].'" class='. (!empty($a['align']) ? 'align'.$a['align'] : '' ). ' style="z-index: 0;"></div>
 	<script type=text/javascript>var spotmap; jQuery(function(){spotmap = new Spotmap('.$options_json.');spotmap.initMap()})</script>';
 	}
-	public function show_spotmap($atts,$content = null){
+	public function show_spotmap($atts){
 		if(empty($atts)){
 			$atts = [];
 		}
-		// error_log("Shortcode init vals: ".wp_json_encode($atts));
-		// $atts['feeds'] = $atts['devices'];
 		$defaults = Spotmap_Options::get_settings();
-		$a = array_merge(
-			shortcode_atts( [
+		$a = shortcode_atts( [
 				'height' => $defaults['height'],
 				'mapcenter' => $defaults['mapcenter'],
 				'feeds' => $this->db->get_all_feednames(),
@@ -259,11 +256,7 @@ class Spotmap_Public{
 				'navigation-buttons' => TRUE,
 				'scroll-wheel-zoom' => TRUE,
 				'enable-panning' => TRUE,
-			], $atts ),
-			$atts);
-		if (array_key_exists('feeds',$atts)){
-			$a['feeds'] = $atts['feeds'];
-		}
+			], $atts );
 		// get the keys that don't require a value 
 		foreach (['auto-reload','debug','last-point',] as $value) {
 			if(in_array($value,$atts)){
@@ -277,14 +270,15 @@ class Spotmap_Public{
 		}
 		
 		foreach (['feeds','splitlines','colors','gpx-name','gpx-url','gpx-color','maps','map-overlays',] as $value) {
-			if(!empty($a[$value]) && !is_array($a[$value])){
-				// error_log($a[$value]);
+			if (!is_array($a[$value])) {
 				$a[$value] = explode(',',$a[$value]);
 				foreach ($a[$value] as $key => &$data) {
+					$data = trim($data);
 					if (empty($data)){
 						unset($a[$value][$key]);
 					}
 				}
+				$a[$value] = array_values($a[$value]); // re-index after unset
 			}
 		}
 		// error_log(wp_json_encode($a));
@@ -304,18 +298,20 @@ class Spotmap_Public{
 			$number_of_feeds = count($a['feeds']);
 			$count_present_numbers = count($a['splitlines']);
 			if($count_present_numbers < $number_of_feeds){
-				$fillup_array = array_fill($count_present_numbers, $number_of_feeds - $count_present_numbers, $a['splitlines'][0]);
+				$default_splitline = !empty($a['splitlines']) ? $a['splitlines'][0] : '12';
+				$fillup_array = array_fill($count_present_numbers, $number_of_feeds - $count_present_numbers, $default_splitline);
 				$a['splitlines'] = array_merge($a['splitlines'],$fillup_array);
 
 				// error_log(print_r($a['splitlines'],true));
 			}
 			if(count($a['colors']) < $number_of_feeds){
-				$a['colors'] = array_fill(0,$number_of_feeds, $a['colors'][0]);
+				$default_color = !empty($a['colors']) ? $a['colors'][0] : 'blue';
+				$a['colors'] = array_fill(0,$number_of_feeds, $default_color);
 			}
 			foreach ($a['feeds'] as $key => $value) {
 				$styles[$value] = [
-					'color'=>$a['colors'][$key],
-					'splitLines' => $a['splitlines'][$key],
+					'color'=>$a['colors'][$key] ?? 'blue',
+					'splitLines' => $a['splitlines'][$key] ?? '12',
 					];
 			}
 		}
@@ -350,9 +346,9 @@ class Spotmap_Public{
 			foreach ($a['gpx-url'] as $key => $url) {
 				$name = $a['gpx-name'][$key];
 				$gpx[] = [
-					'title' => $name,
+					'name' => $name,
 					'url' => $url,
-					"color" => $a['gpx-color'][$key]
+					'color' => $a['gpx-color'][$key]
 				];
 			}
 		}
