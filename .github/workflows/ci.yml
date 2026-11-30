@@ -15,6 +15,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - '.github/workflows/ci.yml'
       - 'src/**'
       - '**.php'
       - '*.json'
@@ -57,7 +58,12 @@ jobs:
           flags: js
 
       - name: Build
+        if: github.event_name != 'pull_request'
         run: npm run build
+
+      - name: Build and package plugin
+        if: github.event_name == 'pull_request'
+        run: npm run plugin-zip
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v6
@@ -67,6 +73,15 @@ jobs:
             build/
             public/
           retention-days: 1
+
+      - name: Upload plugin ZIP
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v6
+        with:
+          name: spotmap-plugin
+          path: spotmap-*.zip
+          if-no-files-found: error
+          retention-days: 7
 
   test-php:
     name: PHP Tests
