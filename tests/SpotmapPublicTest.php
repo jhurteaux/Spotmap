@@ -17,6 +17,141 @@ class SpotmapPublicTest extends WP_Ajax_UnitTestCase
         parent::setUp();
     }
 
+    private const SHORTCODE_DEFAULTS = [
+        'height' => 375,
+        'mapcenter' => '46,8,7',
+        'width' => 'full',
+        'color' => 'purple,orange',
+        'splitlines' => '6,24',
+        'maps' => 'openstreetmap,opentopomap',
+        'map-overlays' => null,
+        'filter-points' => 9,
+    ];
+
+    /**
+     * @dataProvider empty_shortcode_attributes_provider
+     */
+    public function test_normalize_spotmap_attributes_uses_supplied_defaults($atts): void
+    {
+        $result = self::$public->normalize_spotmap_attributes($atts, self::SHORTCODE_DEFAULTS, ['feed-a', 'feed-b']);
+
+        $this->assertSame(375, $result['height']);
+        $this->assertSame('46,8,7', $result['mapcenter']);
+        $this->assertSame('full', $result['width']);
+        $this->assertSame(['feed-a', 'feed-b'], $result['feeds']);
+        $this->assertSame(['purple', 'orange'], $result['colors']);
+        $this->assertSame(['6', '24'], $result['splitlines']);
+        $this->assertSame(['openstreetmap', 'opentopomap'], $result['maps']);
+        $this->assertNull($result['map-overlays']);
+        $this->assertSame(9, $result['filter-points']);
+    }
+
+    public static function empty_shortcode_attributes_provider(): array
+    {
+        return [
+            'empty array' => [[]],
+            'WordPress omitted attributes' => [''],
+        ];
+    }
+
+    /**
+     * @dataProvider list_shortcode_attributes_provider
+     */
+    public function test_normalize_spotmap_attributes_resolves_lists(string $attribute): void
+    {
+        $result = self::$public->normalize_spotmap_attributes(
+            [$attribute => 'first,,third,'],
+            self::SHORTCODE_DEFAULTS,
+            []
+        );
+        $this->assertSame([0 => 'first', 2 => 'third'], $result[$attribute]);
+
+        $values = [2 => 'first', 4 => 'third'];
+        $result = self::$public->normalize_spotmap_attributes([$attribute => $values], self::SHORTCODE_DEFAULTS, []);
+        $this->assertSame($values, $result[$attribute]);
+
+        $result = self::$public->normalize_spotmap_attributes([$attribute => ''], self::SHORTCODE_DEFAULTS, []);
+        $this->assertSame('', $result[$attribute]);
+    }
+
+    public static function list_shortcode_attributes_provider(): array
+    {
+        return [
+            'feeds' => ['feeds'],
+            'splitlines' => ['splitlines'],
+            'colors' => ['colors'],
+            'gpx-name' => ['gpx-name'],
+            'gpx-url' => ['gpx-url'],
+            'gpx-color' => ['gpx-color'],
+            'maps' => ['maps'],
+            'map-overlays' => ['map-overlays'],
+        ];
+    }
+
+    /**
+     * @dataProvider flag_shortcode_attributes_provider
+     */
+    public function test_normalize_spotmap_attributes_resolves_flags(string $attribute): void
+    {
+        $cases = [
+            'omitted' => [[], false],
+            'bare flag' => [[$attribute], true],
+            'explicit false' => [[$attribute => false], false],
+            'explicit string value' => [[$attribute => 'false'], 'false'],
+            'bare and explicit value' => [[$attribute, $attribute => '30'], '30'],
+            'bare and empty value' => [[$attribute, $attribute => ''], true],
+        ];
+        foreach ($cases as $name => [$atts, $expected]) {
+            $result = self::$public->normalize_spotmap_attributes($atts, self::SHORTCODE_DEFAULTS, []);
+            $this->assertSame($expected, $result[$attribute], $name);
+        }
+    }
+
+    public static function flag_shortcode_attributes_provider(): array
+    {
+        return [
+            'auto-reload' => ['auto-reload'],
+            'debug' => ['debug'],
+            'last-point' => ['last-point'],
+        ];
+    }
+
+    public function test_normalize_spotmap_attributes_preserves_explicit_values_without_mutating_inputs(): void
+    {
+        $atts = [
+            'height' => '500',
+            'filter-points' => '0',
+            'feeds' => [],
+            'fullscreen-button' => false,
+            'date' => '2026-12-01',
+            'date-range-from' => '2026-11-01',
+        ];
+        $original = $atts;
+        $defaults = self::SHORTCODE_DEFAULTS;
+
+        $result = self::$public->normalize_spotmap_attributes($atts, $defaults, ['default-feed']);
+
+        foreach ($atts as $key => $value) {
+            $this->assertSame($value, $result[$key], $key);
+        }
+        $this->assertSame($original, $atts);
+        $this->assertSame(self::SHORTCODE_DEFAULTS, $defaults);
+    }
+
+    public function test_normalize_spotmap_attributes_discards_unsupported_attributes(): void
+    {
+        $result = self::$public->normalize_spotmap_attributes(
+            ['custom' => 'unsupported', 'import-min-distance' => 100, 'debug'],
+            self::SHORTCODE_DEFAULTS,
+            []
+        );
+
+        $this->assertArrayNotHasKey('custom', $result);
+        $this->assertArrayNotHasKey('import-min-distance', $result);
+        $this->assertArrayNotHasKey(0, $result);
+        $this->assertTrue($result['debug']);
+    }
+
     // --- get_positions (AJAX handler) ---
 
     /**
