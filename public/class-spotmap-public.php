@@ -278,76 +278,88 @@ class Spotmap_Public{
 		return '<div id="'.$options['mapId'].'" class='. (!empty($a['align']) ? 'align'.$a['align'] : '' ). ' style="z-index: 0;"></div>
 	<script type=text/javascript>var spotmap; jQuery(function(){spotmap = new Spotmap('.$options_json.');spotmap.initMap()})</script>';
 	}
+    /**
+     * Resolve shortcode defaults, bare flags and comma-separated lists.
+     *
+     * Settings and available feed names are supplied by the caller so this
+     * method does not read WordPress options or query the database.
+     *
+     * @param array|string $atts Shortcode attributes; WordPress uses '' when omitted.
+     * @param array $defaults Plugin settings.
+     * @param array $feed_names Available feed names.
+     * @return array Supported attributes, preserving existing scalar types and list keys.
+     */
+    public function normalize_spotmap_attributes($atts, array $defaults, array $feed_names): array
+    {
+        if (empty($atts)) {
+            $atts = [];
+        }
+
+        // Update $atts to apply defaults to supported named attributes
+		// unknown attributes and bare flags are discarded.
+        $a = shortcode_atts(
+            [
+                'height' => $defaults['height'],
+                'mapcenter' => $defaults['mapcenter'],
+                'feeds' => $feed_names,
+                'width' => $defaults['width'],
+                'colors' => $defaults['color'],
+                'splitlines' => $defaults['splitlines'],
+                'auto-reload' => false,
+                'last-point' => false,
+                'date-range-from' => null,
+                'date' => null,
+                'date-range-to' => null,
+                'gpx-name' => [],
+                'gpx-url' => [],
+                'gpx-color' => ['blue', 'gold', 'red', 'green', 'orange', 'yellow', 'violet'],
+                'maps' => $defaults['maps'],
+                'map-overlays' => $defaults['map-overlays'],
+                'filter-points' => $defaults['filter-points'],
+                'debug' => false,
+                'locate-button' => false,
+                'fullscreen-button' => true,
+                'navigation-buttons' => true,
+                'scroll-wheel-zoom' => true,
+                'enable-panning' => true,
+            ],
+            $atts
+        );
+
+		// Bare flags such as [spotmap debug] appear in $atts as [0 => 'debug'].
+		// shortcode_atts() discards them, so apply them explicitly to $a.
+        foreach (['auto-reload', 'debug', 'last-point'] as $value) {
+            if (in_array($value, $atts)) {
+                if (array_key_exists($value, $atts) && !empty($atts[$value])) {
+                    $a[$value] = $atts[$value];
+                } else {
+                    $a[$value] = true;
+                }
+            }
+        }
+
+        // Split comma-separated lists and remove empty entries, preserving keys.
+        // Already-array values are left unchanged.
+        foreach (['feeds', 'splitlines', 'colors', 'gpx-name', 'gpx-url', 'gpx-color', 'maps', 'map-overlays'] as $value) {
+            if (!empty($a[$value]) && !is_array($a[$value])) {
+                $a[$value] = explode(',', $a[$value]);
+                foreach ($a[$value] as $key => $data) {
+                    if (empty($data)) {
+                        unset($a[$value][$key]);
+                    }
+                }
+            }
+        }
+
+        return $a;
+    }
+
 	public function show_spotmap($atts,$content = null){
-		if(empty($atts)){
-			$atts = [];
-		}
-		// error_log("Shortcode init vals: ".wp_json_encode($atts));
-		// $atts['feeds'] = $atts['devices'];
-		$defaults = Spotmap_Options::get_settings();
-		$a = array_merge(
-			shortcode_atts( [
-				'height' => $defaults['height'],
-				'mapcenter' => $defaults['mapcenter'],
-				'feeds' => $this->db->get_all_feednames(),
-				'width' => $defaults['width'],
-				'colors' => $defaults['color'],
-				'splitlines' => $defaults['splitlines'],
-				'auto-reload' => FALSE,
-				'last-point' => FALSE,
-				'date-range-from' => NULL,
-				'date' => NULL,
-				'date-range-to' => NULL,
-				'gpx-name' => [],
-				'gpx-url' => [],
-				'gpx-color' => ['blue', 'gold', 'red', 'green', 'orange', 'yellow', 'violet'],
-				'maps' => $defaults['maps'],
-				'map-overlays' => $defaults['map-overlays'],
-				'filter-points' => $defaults['filter-points'],
-				'debug'=> FALSE,
-				'locate-button' => FALSE,
-				'fullscreen-button' => TRUE,
-				'navigation-buttons' => TRUE,
-				'scroll-wheel-zoom' => TRUE,
-				'enable-panning' => TRUE,
-			], $atts ),
-			$atts);
-		if (array_key_exists('feeds',$atts)){
-			$a['feeds'] = $atts['feeds'];
-		}
-		// get the keys that don't require a value 
-		foreach (['auto-reload','debug','last-point',] as $value) {
-			if(in_array($value,$atts)){
-				if (array_key_exists($value,$atts) && !empty($atts[$value])){
-					// if a real value was provided in the shortcode
-					$a[$value] = $atts[$value];
-				} else {
-					$a[$value]=TRUE;
-				}
-			}
-		}
-		
-		foreach (['feeds','splitlines','colors','gpx-name','gpx-url','gpx-color','maps','map-overlays',] as $value) {
-			if(!empty($a[$value]) && !is_array($a[$value])){
-				// error_log($a[$value]);
-				$a[$value] = explode(',',$a[$value]);
-				foreach ($a[$value] as $key => &$data) {
-					if (empty($data)){
-						unset($a[$value][$key]);
-					}
-				}
-			}
-		}
-		// error_log(wp_json_encode($a));
-		foreach ($atts as $key => &$values) {
-			if(is_array($values)){
-				foreach($values as &$entry){
-					$entry =_sanitize_text_fields($entry);
-				}
-			} else {
-				$values = _sanitize_text_fields($values);
-			}
-		}
+        $a = $this->normalize_spotmap_attributes(
+            $atts,
+            Spotmap_Options::get_settings(),
+            $this->db->get_all_feednames()
+        );
 	
 		// valid inputs for feeds?
 		$styles = [];
