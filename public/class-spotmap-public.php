@@ -17,6 +17,57 @@ class Spotmap_Public{
 		$this->admin = $admin ?? new Spotmap_Admin();
     }
 
+	/**
+	 * Parse GPX track parameters from shortcode attributes.
+	 *
+	 * Builds an array of GPX track objects from gpx-url, gpx-name, and gpx-color
+	 * shortcode parameters. Handles missing names and colors by filling in defaults.
+	 *
+	 * @param array $gpx_urls   Array of GPX file URLs.
+	 * @param array $gpx_names  Array of track names (may be empty or shorter than URLs).
+	 * @param array $gpx_colors Array of track colors (may be shorter than URLs).
+	 *
+	 * @return array Array of GPX track objects with keys: 'name', 'url', 'color'.
+	 */
+	public function parse_gpx_tracks( $gpx_urls, $gpx_names, $gpx_colors ) {
+		if ( empty( $gpx_urls ) ) {
+			return [];
+		}
+
+		$number_of_tracks = count( $gpx_urls );
+		$count_present_numbers = count( $gpx_colors );
+
+		// Fill in missing colors by cycling through available colors.
+		if ( $count_present_numbers < $number_of_tracks ) {
+			$fillup_array = [];
+			for ( $i = $count_present_numbers; $i < $number_of_tracks; $i++ ) {
+				$value = $gpx_colors[ $i % $count_present_numbers ];
+				$gpx_colors = array_merge( $gpx_colors, [ $value ] );
+			}
+		}
+
+		// Fill in missing names with default "GPX".
+		if ( empty( $gpx_names ) ) {
+			$gpx_names[0] = 'GPX';
+		}
+		if ( count( $gpx_names ) < $number_of_tracks ) {
+			$gpx_names = array_fill( 0, $number_of_tracks, $gpx_names[0] );
+		}
+
+		// Build GPX track array.
+		$gpx = [];
+		foreach ( $gpx_urls as $key => $url ) {
+			$name = $gpx_names[ $key ];
+			$gpx[] = [
+				'name'  => $name,
+				'url'   => $url,
+				'color' => $gpx_colors[ $key ],
+			];
+		}
+
+		return $gpx;
+	}
+
 	private function should_enqueue(): bool {
 		if ( $this->enqueue_cache !== null ) {
 			return $this->enqueue_cache;
@@ -330,32 +381,11 @@ class Spotmap_Public{
 		}
 
 		// valid inputs for gpx tracks?
-		$gpx = [];
-		if(!empty($a['gpx-url'])){
-			$number_of_tracks = count($a['gpx-url']);
-			$count_present_numbers = count($a['gpx-color']);
-			if($count_present_numbers < $number_of_tracks){
-				$fillup_array = [];
-				for ($i = $count_present_numbers; $i < $number_of_tracks; $i++) { 
-					$value = $a['gpx-color'][$i % $count_present_numbers];
-					$a['gpx-color'] = array_merge($a['gpx-color'],[$value]);
-				}
-			}
-			if(empty($a['gpx-name'])){
-				$a['gpx-name'][0] = "GPX";
-			}
-			if(count($a['gpx-name']) < $number_of_tracks){
-				$a['gpx-name'] = array_fill(0,$number_of_tracks, $a['gpx-name'][0]);
-			}
-			foreach ($a['gpx-url'] as $key => $url) {
-				$name = $a['gpx-name'][$key];
-				$gpx[] = [
-					'title' => $name,
-					'url' => $url,
-					"color" => $a['gpx-color'][$key]
-				];
-			}
-		}
+		$gpx = $this->parse_gpx_tracks(
+			$a['gpx-url'] ?? [],
+			$a['gpx-name'] ?? [],
+			$a['gpx-color'] ?? []
+		);
 		// If a single date is given, expand it to a full-day dateRange so the engine
 		// receives only dateRange (matching the block renderer).
 		if ( ! empty( $a['date'] ) && empty( $a['date-range-from'] ) && empty( $a['date-range-to'] ) ) {
