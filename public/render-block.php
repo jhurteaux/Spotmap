@@ -52,10 +52,11 @@ if ( empty( $styles ) ) {
 	$colors     = array_values( array_filter( array_map( 'trim', explode( ',', $defaults['color'] ) ) ) );
 	$splitlines = array_values( array_filter( array_map( 'trim', explode( ',', (string) $defaults['splitlines'] ) ) ) );
 	$num_colors = max( 1, count( $colors ) );
+	$num_splitlines = max( 1, count( $splitlines ) );
 	foreach ( array_values( $feeds ) as $i => $feed_name ) {
 		$styles[ $feed_name ] = array(
 			'color'      => $colors[ $i % $num_colors ] ?? 'blue',
-			'splitLines' => $splitlines[0] ?? '12',
+			'splitLines' => $splitlines[ $i % $num_splitlines ] ?? '12',
 		);
 	}
 }
