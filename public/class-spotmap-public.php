@@ -341,13 +341,15 @@ class Spotmap_Public{
         // Split comma-separated lists and remove empty entries, preserving keys.
         // Already-array values are left unchanged.
         foreach (['feeds', 'splitlines', 'colors', 'gpx-name', 'gpx-url', 'gpx-color', 'maps', 'map-overlays'] as $value) {
-            if (!empty($a[$value]) && !is_array($a[$value])) {
+            if (!is_array($a[$value])) {
                 $a[$value] = explode(',', $a[$value]);
-                foreach ($a[$value] as $key => $data) {
-                    if (empty($data)) {
+                foreach ($a[$value] as $key => &$data) {
+                    $data = trim($data);
+                    if ($data === '') {
                         unset($a[$value][$key]);
                     }
                 }
+                $a[$value] = array_values($a[$value]); // re-index after unset
             }
         }
 
@@ -366,19 +368,17 @@ class Spotmap_Public{
 		if(!empty($a['feeds'])){
 			$number_of_feeds = count($a['feeds']);
 			$count_present_numbers = count($a['splitlines']);
-			if($count_present_numbers < $number_of_feeds){
+			if($count_present_numbers < $number_of_feeds && !empty($a['splitlines'])){
 				$fillup_array = array_fill($count_present_numbers, $number_of_feeds - $count_present_numbers, $a['splitlines'][0]);
 				$a['splitlines'] = array_merge($a['splitlines'],$fillup_array);
-
-				// error_log(print_r($a['splitlines'],true));
 			}
-			if(count($a['colors']) < $number_of_feeds){
+			if(count($a['colors']) < $number_of_feeds && !empty($a['colors'])){
 				$a['colors'] = array_fill(0,$number_of_feeds, $a['colors'][0]);
 			}
 			foreach ($a['feeds'] as $key => $value) {
 				$styles[$value] = [
-					'color'=>$a['colors'][$key],
-					'splitLines' => $a['splitlines'][$key],
+					'color'=>$a['colors'][$key] ?? 'blue',
+					'splitLines' => $a['splitlines'][$key] ?? '12',
 					];
 			}
 		}

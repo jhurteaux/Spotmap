@@ -74,6 +74,35 @@ class SpotmapPublicTest extends WP_Ajax_UnitTestCase
         $this->assertSame('', $result[$attribute]);
     }
 
+    /**
+     * Test that the string "0" is preserved and not treated as falsy.
+     * This is a regression test for issue where splitlines="0" was being removed
+     * during normalization because empty("0") returns true in PHP.
+     */
+    public function test_normalize_spotmap_attributes_preserves_zero_string_in_lists(): void
+    {
+        $result = self::$public->normalize_spotmap_attributes(
+            ['splitlines' => '0'],
+            self::SHORTCODE_DEFAULTS,
+            []
+        );
+        $this->assertSame(['0'], $result['splitlines'], 'splitlines="0" should be preserved as ["0"]');
+
+        $result = self::$public->normalize_spotmap_attributes(
+            ['splitlines' => '0,0'],
+            self::SHORTCODE_DEFAULTS,
+            []
+        );
+        $this->assertSame(['0', '0'], $result['splitlines'], 'splitlines="0,0" should be preserved');
+
+        $result = self::$public->normalize_spotmap_attributes(
+            ['colors' => '0'],
+            self::SHORTCODE_DEFAULTS,
+            []
+        );
+        $this->assertSame(['0'], $result['colors'], 'colors="0" should be preserved as ["0"]');
+    }
+
     public static function list_shortcode_attributes_provider(): array
     {
         return [
