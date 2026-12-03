@@ -535,6 +535,7 @@ export class Spotmap {
                 MarkerManager.getPopupHtml( lp, this.options.feeds.length )
             )
             .addTo( feed.featureGroup );
+        this.markerManager.bindImageViewer( feed.lastPointMarker, lp );
     }
 
     private addLastPointMarkers(): void {
@@ -564,16 +565,23 @@ export class Spotmap {
 
             const { from, to } = this.options.dateRange ?? {};
             if ( from || to ) {
-                parts.push( `Date range: ${ [ from, to ].filter( Boolean ).join( ' – ' ) }` );
+                parts.push(
+                    `Date range: ${ [ from, to ]
+                        .filter( Boolean )
+                        .join( ' – ' ) }`
+                );
             }
 
-            detail = parts.length > 0
-                ? `No tracking data was found for ${ parts.join( ', ' ) }.`
-                : 'No tracking data has been stored yet.';
+            detail =
+                parts.length > 0
+                    ? `No tracking data was found for ${ parts.join( ', ' ) }.`
+                    : 'No tracking data has been stored yet.';
         }
 
         const content = `<strong>No points to display</strong>${
-            detail ? `<br><span style="font-size:0.9em;color:#666">${ detail }</span>` : ''
+            detail
+                ? `<br><span style="font-size:0.9em;color:#666">${ detail }</span>`
+                : ''
         }`;
 
         this.emptyStatePopup = L.popup( {
