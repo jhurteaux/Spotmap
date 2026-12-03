@@ -496,7 +496,10 @@ class Spotmap_Public{
 			foreach ( $media_ids as $id ) {
 				$url = wp_get_attachment_image_url( $id, 'medium' );
 				if ( $url ) {
-					$media_urls[ $id ] = $url;
+                    $media_urls[ $id ] = [
+                        'thumbnail' => $url,
+                        'full'      => wp_get_attachment_image_url( $id, 'full' ),
+                    ];
 				}
 			}
 		}
@@ -524,7 +527,8 @@ class Spotmap_Public{
 				}
 
 				if ( ! empty( $point->model ) && isset( $media_urls[ (int) $point->model ] ) ) {
-					$point->message = $media_urls[ (int) $point->model ];
+                    $point->message = $media_urls[ (int) $point->model ]['thumbnail'];
+                    $point->image_full_url = $media_urls[ (int) $point->model ]['full'];
 				}
 				if ( ! $first ) {
 					echo ',';
@@ -612,8 +616,10 @@ class Spotmap_Public{
 
 			$unixtime  = (int) get_post_time( 'U', false, $post );
 			$image_url = null;
+            $image_full_url = null;
 			if ( has_post_thumbnail( $post->ID ) ) {
 				$image_url = get_the_post_thumbnail_url( $post->ID, 'medium' );
+                $image_full_url = get_the_post_thumbnail_url( $post->ID, 'full' );
 			}
 
 			$excerpt = has_excerpt( $post )
@@ -633,6 +639,7 @@ class Spotmap_Public{
 				'message'   => get_the_title( $post ),
 				'url'       => get_permalink( $post ),
 				'image_url' => $image_url,
+                'image_full_url' => $image_full_url,
 				'excerpt'   => $excerpt,
 			];
 		}

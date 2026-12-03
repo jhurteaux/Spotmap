@@ -68,6 +68,24 @@ describe( 'MarkerManager.getPopupHtml', () => {
         expect( html ).not.toContain( 'Battery' );
     } );
 
+    it( 'renders an accessible photo trigger with an escaped thumbnail URL', () => {
+        const html = MarkerManager.getPopupHtml(
+            makePoint( {
+                type: 'MEDIA',
+                message: '/photo.jpg" onerror="alert(1)',
+            } )
+        );
+        const container = document.createElement( 'div' );
+        container.innerHTML = html;
+        const trigger = container.querySelector( 'button' );
+        expect( trigger?.getAttribute( 'aria-label' ) ).toBe(
+            'View image fullscreen'
+        );
+        expect(
+            trigger?.querySelector( 'img' )?.hasAttribute( 'onerror' )
+        ).toBe( false );
+    } );
+
     it( 'shows hidden points annotation', () => {
         const html = MarkerManager.getPopupHtml(
             makePoint( { hiddenPoints: { count: 12, radius: 50 } } )
@@ -176,5 +194,78 @@ describe( 'MarkerManager instance', () => {
             }
          ).bindPopup.mock.calls[ 0 ][ 0 ] as string;
         expect( bindPopupCall ).toContain( 'OK' );
+    } );
+
+    it( 'opens a date-ordered gallery scoped to visible feeds on this map', () => {
+        HTMLDialogElement.prototype.showModal = jest.fn();
+        const visibleGroup = { addLayer: jest.fn() };
+        const hiddenGroup = { addLayer: jest.fn() };
+        const earlierPost = makePoint( {
+            id: 1,
+            type: 'POST',
+            unixtime: 1,
+            image_url: '/post.jpg',
+            image_full_url: '/post-full.jpg',
+        } );
+        const selectedPhoto = makePoint( {
+            id: 1,
+            type: 'MEDIA',
+            unixtime: 2,
+            message: '/photo.jpg',
+            image_full_url: '/photo-full.jpg',
+        } );
+        const hiddenPhoto = makePoint( {
+            type: 'MEDIA',
+            unixtime: 3,
+            message: '/hidden.jpg',
+        } );
+        const manager = new MarkerManager(
+            { hasLayer: ( group: unknown ) => group === visibleGroup } as never,
+            {
+                feeds: {
+                    test: {
+                        points: [ earlierPost ],
+                        markers: [],
+                        featureGroup: visibleGroup,
+                    },
+                    hidden: {
+                        points: [ hiddenPhoto ],
+                        markers: [],
+                        featureGroup: hiddenGroup,
+                    },
+                },
+            } as never,
+            { getFeedColor: () => 'blue' } as never,
+            {} as never
+        );
+        manager.addPoint( selectedPhoto );
+        const leaflet = global.L.marker as jest.MockedFunction<
+            typeof L.marker
+        >;
+        const marker = leaflet.mock.results[ 0 ].value as { on: jest.Mock };
+        const popupOpen = marker.on.mock.calls[ 0 ][ 1 ] as ( event: {
+            popup: { getElement: () => HTMLElement };
+        } ) => void;
+        const container = document.createElement( 'div' );
+        container.innerHTML = MarkerManager.getPopupHtml( selectedPhoto );
+        Object.defineProperty( container.querySelector( 'img' ), 'complete', {
+            value: false,
+        } );
+        popupOpen( { popup: { getElement: () => container } } );
+        container.querySelector( 'button' )!.click();
+        const image = () =>
+            document
+                .querySelector( '.spotmap-image-viewer-photo' )
+                ?.getAttribute( 'src' );
+        expect( image() ).toBe( '/photo-full.jpg' );
+        expect(
+            document.querySelector( '.spotmap-image-viewer-caption' )
+        ).toHaveTextContent( '2 / 2' );
+        document
+            .querySelector< HTMLButtonElement >( '[aria-label="Next image"]' )!
+            .click();
+        expect( image() ).toBe( '/post-full.jpg' );
+        manager.destroy();
+        expect( document.querySelector( 'dialog' ) ).toBeNull();
     } );
 } );
