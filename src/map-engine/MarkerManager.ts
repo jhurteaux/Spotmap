@@ -121,9 +121,11 @@ export class MarkerManager {
                 color,
                 fillColor: 'white',
                 fillOpacity: 1,
+                pane: feed.markerPaneId,
             } ).bindPopup( popupHtml, popupOptions );
         } else {
             const markerOptions = this.getMarkerOptions( point );
+            markerOptions.pane = feed.markerPaneId;
             marker = L.marker( coordinates, markerOptions ).bindPopup(
                 popupHtml,
                 popupOptions
