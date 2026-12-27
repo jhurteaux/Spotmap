@@ -117,7 +117,7 @@ export class LineManager {
             this.dbg(
                 `LineManager: line split for feed "${ feedName }" — gap ${ gapHours }h > threshold ${ splitLines }h`
             );
-            const line = this.createLine( feedName );
+            const line = this.createLine( feedName, feed.linePaneId! );
             line.addLatLng( coordinates );
             feed.lines.push( line );
             feed.featureGroup.addLayer( line );
@@ -135,7 +135,7 @@ export class LineManager {
      * Pass coords to pre-populate to avoid per-point redraws during initial load.
      * Omit coords for an empty line (used by addPointToLine for splits).
      */
-    createLine( feedName: string, coords: L.LatLngTuple[] = [] ): L.Polyline {
+    createLine( feedName: string, linePaneId: string, coords: L.LatLngTuple[] = [] ): L.Polyline {
         const color = this.layerManager.getFeedColor( feedName );
         const weight = this.layerManager.getFeedLineWidth( feedName );
         const opacity = this.layerManager.getFeedLineOpacity( feedName );
@@ -144,6 +144,7 @@ export class LineManager {
             weight,
             opacity,
             smoothFactor: LINE_SMOOTH_FACTOR,
+            pane: linePaneId,
         } );
 
         // During initial load, arrows are deferred until applyArrows() is called

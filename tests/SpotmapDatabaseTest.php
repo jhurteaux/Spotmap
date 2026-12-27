@@ -89,6 +89,20 @@ class SpotmapDatabaseTest extends WP_UnitTestCase
         $this->assertSame(1, count(array_keys($names, 'solo-feed')));
     }
 
+    public function test_get_all_feednames_returns_alphabetically_ordered(): void
+    {
+        // Insert in non-alphabetical order to test sorting
+        self::$db->insert_point($this->make_point([ 'feedName' => 'zebra-feed', 'unixTime' => 1700000001 ]));
+        self::$db->insert_point($this->make_point([ 'feedName' => 'apple-feed', 'unixTime' => 1700000002 ]));
+        self::$db->insert_point($this->make_point([ 'feedName' => 'middle-feed', 'unixTime' => 1700000003 ]));
+
+        $names = self::$db->get_all_feednames();
+
+        // Verify order is alphabetical
+        $this->assertSame(['apple-feed', 'middle-feed', 'zebra-feed'], array_values($names));
+    }
+
+
     // --- get_last_point ---
 
     public function test_get_last_point_returns_most_recently_inserted(): void

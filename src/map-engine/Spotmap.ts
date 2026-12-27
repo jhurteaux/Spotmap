@@ -282,15 +282,32 @@ export class Spotmap {
             }
 
             if ( ! response.error && ! response.empty ) {
+                // Sort configured feeds alphabetically
+                const sortedFeeds = [ ...this.options.feeds ].sort( ( a, b ) =>
+                    a.localeCompare( b, undefined, { sensitivity: 'base' } )
+                );
+
+                // Create and add all feed layers first, in alphabetical order
+                for ( let i = 0; i < sortedFeeds.length; i++ ) {
+                    const feedName = sortedFeeds[ i ];
+                    if ( ! this.layerManager.doesFeedExist( feedName ) ) {
+                        // Pre-create panes so markers/lines can reference them
+                        const { linePaneId, markerPaneId } = this.layerManager.createFeedPane( feedName, i );
+                        // Now create line and feed layer with panes already in place
+                        const line = this.lineManager.createLine( feedName, linePaneId );
+                        this.layerManager.initFeedLayer( feedName, line, linePaneId, markerPaneId );
+                    }
+                    this.layerManager.addFeedToMap( feedName );
+                }
+
+                // Now add points to their respective feeds
                 for ( const entry of response as import('./types').SpotPoint[] ) {
-                    this.ensureFeedLayer( entry.feed_name );
                     this.markerManager.addPoint( entry );
                     this.lineManager.addPointToLine( entry );
                 }
             }
 
             this.loadGpxTracks( response );
-            this.layerManager.addFeedsToMap();
             this.addLastPointMarkers();
 
             this.lodManager = new LodManager(
@@ -416,13 +433,6 @@ export class Spotmap {
     }
 
     // ------- Private helpers -------
-
-    private ensureFeedLayer( feedName: string ): void {
-        if ( ! this.layerManager.doesFeedExist( feedName ) ) {
-            const line = this.lineManager.createLine( feedName );
-            this.layerManager.initFeedLayer( feedName, line );
-        }
-    }
 
     private loadGpxTracks( response: AjaxResponse ): void {
         if ( ! this.options.gpx ) {

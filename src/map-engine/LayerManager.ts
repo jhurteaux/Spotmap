@@ -166,15 +166,47 @@ export class LayerManager {
     }
 
     /**
+     * Pre-create a feed's pane before initializing the layer.
+     * This ensures the pane exists when markers/lines are created with it.
+     */
+    /**
+     * Create separate panes for lines and markers of a feed.
+     * Lines pane z-index: 401 + feedIndex (above GPX overlay-pane at 400)
+     * Markers pane z-index: 501 + feedIndex (above lines)
+     * Returns { linePaneId, markerPaneId }
+     */
+    createFeedPane( feedName: string, feedIndex: number ): { linePaneId: string; markerPaneId: string } {
+        const sanitized = feedName.replace( /[^a-z0-9]/gi, '_' );
+        const linePaneId = `spotmap-feed-pane-lines-${ sanitized }`;
+        const markerPaneId = `spotmap-feed-pane-markers-${ sanitized }`;
+
+        if ( ! this.map.getPane( linePaneId ) ) {
+            const linePane = this.map.createPane( linePaneId );
+            linePane.style.zIndex = String( 401 + feedIndex );
+            this.dbg( `LayerManager: created pane "${ linePaneId }" (z-index ${ 401 + feedIndex })` );
+        }
+
+        if ( ! this.map.getPane( markerPaneId ) ) {
+            const markerPane = this.map.createPane( markerPaneId );
+            markerPane.style.zIndex = String( 501 + feedIndex );
+            this.dbg( `LayerManager: created pane "${ markerPaneId }" (z-index ${ 501 + feedIndex })` );
+        }
+
+        return { linePaneId, markerPaneId };
+    }
+
+    /**
      * Initialize a new empty feed layer group.
+     * Both lines and markers panes should already exist from createFeedPane().
      * Returns false if the feed already exists.
      */
-    initFeedLayer( feedName: string, initialLine: L.Polyline ): boolean {
+    initFeedLayer( feedName: string, initialLine: L.Polyline, linePaneId: string, markerPaneId: string ): boolean {
         if ( this.doesFeedExist( feedName ) ) {
             return false;
         }
 
-        const featureGroup = L.featureGroup();
+        // Use the lines pane for the featureGroup (lines will be added to it)
+        const featureGroup = L.featureGroup( [], { pane: linePaneId } );
         featureGroup.addLayer( initialLine );
 
         this.layers.feeds[ feedName ] = {
@@ -182,37 +214,38 @@ export class LayerManager {
             markers: [],
             points: [],
             featureGroup,
+            linePaneId,
+            markerPaneId,
         };
 
         return true;
     }
 
     /**
-     * Add all feed layers to the map and layer control.
+     * Add a single feed to the map, respecting visibility and layer control.
+     * Called immediately when a feed is created to maintain proper z-order.
+     * Z-index is already set during pane creation, so this just adds to map/control.
      */
-    addFeedsToMap(): void {
-        const feedNames = Object.keys( this.layers.feeds );
-
-        for ( const feedName of feedNames ) {
-            const feed = this.layers.feeds[ feedName ];
-
-            // Respect per-feed visibility — still register in layer control
-            // so the public user can toggle the feed back on.
-            if ( this.isFeedVisible( feedName ) ) {
-                feed.featureGroup.addTo( this.map );
-            } else {
-                this.dbg(
-                    `LayerManager: feed "${ feedName }" initially hidden`
-                );
-            }
-
-            const color = this.getFeedColor( feedName );
-            const label = `${ feedName } ${ getColorDot( color ) }`;
-            this.layerControl.addOverlay( feed.featureGroup, label );
-            this.dbg(
-                `LayerManager: feed "${ feedName }" added — color=${ color }, points=${ feed.points.length }`
-            );
+    addFeedToMap( feedName: string ): void {
+        if ( ! ( feedName in this.layers.feeds ) ) {
+            return;
         }
+
+        const feed = this.layers.feeds[ feedName ];
+
+        // Only add to map if not already there
+        const isAlreadyOnMap = this.map.hasLayer( feed.featureGroup );
+        if ( this.isFeedVisible( feedName ) && ! isAlreadyOnMap ) {
+            feed.featureGroup.addTo( this.map );
+            console.log( `addFeedToMap: added "${ feedName }" to map (visible)` );
+        } else if ( isAlreadyOnMap ) {
+            console.log( `addFeedToMap: "${ feedName }" already on map` );
+        }
+
+        // Ensure it's in layer control
+        const color = this.getFeedColor( feedName );
+        const label = `${ feedName } ${ getColorDot( color ) }`;
+        this.layerControl.addOverlay( feed.featureGroup, label );
     }
 
     /**

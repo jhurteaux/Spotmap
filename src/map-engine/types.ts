@@ -149,6 +149,8 @@ export interface FeedLayer {
     points: SpotPoint[];
     featureGroup: L.FeatureGroup;
     lastPointMarker?: L.Marker;
+    linePaneId: string;
+    markerPaneId: string;
 }
 
 /** Internal structure for a GPX track's map layers */
