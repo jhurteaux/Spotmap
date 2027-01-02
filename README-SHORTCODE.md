@@ -88,12 +88,14 @@ Two shortcodes are available:
 ### `mapcenter` values
 
 Controls which area the map initially fits/zooms to after data loads.
+The `all` and `gpx` views wait for GPX tracks to finish loading and include
+only visible feed and GPX layers. Failed GPX tracks are excluded.
 
 | Value | Behaviour |
 | --- | --- |
-| `all` | Fit all GPS points **and** GPX tracks (default) |
+| `all` | Fit visible GPS points **and** GPX tracks (default) |
 | `feeds` | Fit GPS feed points only (ignores GPX tracks) |
-| `gpx` | Fit GPX tracks only (ignores feed points) |
+| `gpx` | Fit visible GPX tracks only (ignores feed points) |
 | `last` | Zoom to the single latest GPS point across all feeds |
 | `last-trip` | Fit the last polyline segment of each feed (points since the last split) |
 | `lat,lng` | Center on exact coordinates, e.g. `mapcenter="47.3769,8.5417"` — no auto-zoom |

@@ -161,7 +161,7 @@ export interface GpxLayer {
 /** All map layers managed by Spotmap */
 export interface SpotmapLayers {
     feeds: Record< string, FeedLayer >;
-    gpx: Record< string, GpxLayer >;
+    gpx: GpxLayer[];
 }
 
 /** Options for the [spotmessages] shortcode table view */

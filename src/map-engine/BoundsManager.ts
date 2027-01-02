@@ -116,7 +116,10 @@ export class BoundsManager {
 
     private getGpxBounds(): L.LatLngBounds {
         const bounds = L.latLngBounds( [] );
-        for ( const gpx of Object.values( this.layers.gpx ) ) {
+        for ( const gpx of this.layers.gpx ) {
+            if ( ! this.map.hasLayer( gpx.featureGroup ) ) {
+                continue;
+            }
             const layerBounds = gpx.featureGroup.getBounds();
             if ( layerBounds.isValid() ) {
                 bounds.extend( layerBounds );
