@@ -22,6 +22,20 @@ class SpotmapAdminTest extends WP_UnitTestCase
 
     // --- add_cron_schedule ---
 
+    public function test_get_photo_timestamp_uses_exif_offset_then_site_timezone(): void
+    {
+        update_option('timezone_string', 'America/New_York');
+        $exif = [ 'EXIF' => [ 'DateTimeOriginal' => '2026:12:30 10:34:15' ] ];
+        $utc  = strtotime('2026-12-30 10:34:15 UTC');
+
+        $this->assertSame($utc + 5 * HOUR_IN_SECONDS, Spotmap_Admin::get_photo_timestamp($exif));
+
+        $exif['EXIF']['UndefinedTag:0x9011'] = '+01:00';
+        $this->assertSame($utc - HOUR_IN_SECONDS, Spotmap_Admin::get_photo_timestamp($exif));
+
+        $this->assertNull(Spotmap_Admin::get_photo_timestamp([ 'EXIF' => [] ]));
+    }
+
     public function test_add_cron_schedule_adds_twohalf_min(): void
     {
         $result = self::$admin->add_cron_schedule([]);
