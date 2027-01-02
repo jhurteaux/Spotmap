@@ -7,6 +7,8 @@ import {
     afterEach,
 } from '@jest/globals';
 import { BoundsManager } from '../BoundsManager';
+import { LineManager } from '../LineManager';
+import { MarkerManager } from '../MarkerManager';
 import type { SpotmapOptions } from '../types';
 
 // ---------------------------------------------------------------------------
@@ -52,10 +54,10 @@ function invalidBounds() {
     };
 }
 
-let capturedGpxEmitter: ReturnType< typeof createEventEmitter > | null;
+let capturedGpxEmitters: ReturnType< typeof createEventEmitter >[];
 
 function buildLeafletMock() {
-    capturedGpxEmitter = null;
+    capturedGpxEmitters = [];
 
     const mockPane = Object.assign( document.createElement( 'div' ), {
         style: { zIndex: '' },
@@ -72,6 +74,7 @@ function buildLeafletMock() {
             .mockReturnValue( document.createElement( 'div' ) ),
         invalidateSize: jest.fn(),
         removeLayer: jest.fn(),
+        remove: jest.fn(),
         attributionControl: { setPrefix: jest.fn() },
         createPane: jest.fn(),
         getPane: jest.fn().mockReturnValue( mockPane ),
@@ -82,12 +85,6 @@ function buildLeafletMock() {
         addOverlay: jest.fn().mockReturnThis(),
         removeLayer: jest.fn().mockReturnThis(),
         addTo: jest.fn().mockReturnThis(),
-    };
-
-    const mockFeatureGroup = {
-        addLayer: jest.fn().mockReturnThis(),
-        addTo: jest.fn().mockReturnThis(),
-        getBounds: jest.fn().mockReturnValue( invalidBounds() ),
     };
 
     return {
@@ -109,11 +106,21 @@ function buildLeafletMock() {
                     } ),
                 }
             ),
-            featureGroup: jest.fn().mockReturnValue( mockFeatureGroup ),
+            featureGroup: jest.fn().mockImplementation( () => ( {
+                addLayer: jest.fn().mockReturnThis(),
+                addTo: jest.fn().mockReturnThis(),
+                getBounds: jest.fn().mockReturnValue( invalidBounds() ),
+            } ) ),
+            popup: jest.fn().mockImplementation( () => ( {
+                setLatLng: jest.fn().mockReturnThis(),
+                setContent: jest.fn().mockReturnThis(),
+                openOn: jest.fn().mockReturnThis(),
+                getElement: jest.fn(),
+            } ) ),
             latLngBounds: jest.fn().mockImplementation( () => invalidBounds() ),
             GPX: jest.fn().mockImplementation( () => {
                 const emitter = createEventEmitter();
-                capturedGpxEmitter = emitter;
+                capturedGpxEmitters.push( emitter );
                 return Object.assign( emitter, {
                     addTo: jest.fn().mockReturnThis(),
                     get_distance: jest.fn().mockReturnValue( 0 ),
@@ -140,7 +147,10 @@ function buildLeafletMock() {
                 .mockReturnValue( { addTo: jest.fn().mockReturnThis() } ),
             polyline: jest
                 .fn()
-                .mockReturnValue( { addTo: jest.fn().mockReturnThis() } ),
+                .mockReturnValue( {
+                    addTo: jest.fn().mockReturnThis(),
+                    setText: jest.fn(),
+                } ),
             canvas: jest.fn().mockReturnValue( {} ),
             svg: jest.fn().mockReturnValue( {} ),
         },
@@ -236,6 +246,10 @@ describe( 'Spotmap.initMap — error response handling', () => {
         } );
 
         const fitBoundsSpy = jest.spyOn( BoundsManager.prototype, 'fitBounds' );
+        jest.spyOn( BoundsManager.prototype, 'getBounds' ).mockReturnValue( {
+            ...invalidBounds(),
+            isValid: () => true,
+        } as unknown as L.LatLngBounds );
 
         const { Spotmap } = await import( '../Spotmap' );
         const s = new Spotmap(
@@ -252,19 +266,156 @@ describe( 'Spotmap.initMap — error response handling', () => {
 
         await s.initMap();
 
-        // Before GPX loads: fitBounds was called once during initMap but
-        // found no valid bounds (no points, GPX not yet loaded).
-        const callsBeforeGpxLoad = fitBoundsSpy.mock.calls.length;
+        expect( fitBoundsSpy ).not.toHaveBeenCalled();
+        capturedGpxEmitters[ 0 ]._fire( 'loaded' );
+        await Promise.resolve();
+        await Promise.resolve();
 
-        // Simulate the GPX 'loaded' event firing asynchronously.
-        expect( capturedGpxEmitter ).not.toBeNull();
-        capturedGpxEmitter!._fire( 'loaded' );
-
-        // fitBounds must have been called again after GPX loaded.
-        expect( fitBoundsSpy.mock.calls.length ).toBeGreaterThan(
-            callsBeforeGpxLoad
-        );
         expect( fitBoundsSpy ).toHaveBeenCalledWith( 'all' );
+    } );
+} );
+
+describe( 'Spotmap.initMap — GPX bounds', () => {
+    const tracks = [
+        { url: 'https://example.com/first.gpx', name: 'Track' },
+        { url: 'https://example.com/second.gpx', name: 'Track' },
+    ];
+
+    beforeEach( () => {
+        jest.spyOn( BoundsManager.prototype, 'getBounds' ).mockReturnValue( {
+            ...invalidBounds(),
+            isValid: () => true,
+        } as unknown as L.LatLngBounds );
+    } );
+
+    it( 'fits once after all tracks load, including tracks with the same name', async () => {
+        mockFetch( { empty: true } );
+        const fitBounds = jest.spyOn( BoundsManager.prototype, 'fitBounds' );
+        const { Spotmap } = await import( '../Spotmap' );
+        const s = new Spotmap( makeOptions( { gpx: tracks } ) );
+        await s.initMap();
+
+        expect( s.layers.gpx ).toHaveLength( 2 );
+        expect( s.layers.gpx[ 0 ].featureGroup ).not.toBe(
+            s.layers.gpx[ 1 ].featureGroup
+        );
+        capturedGpxEmitters[ 1 ]._fire( 'loaded' );
+        await Promise.resolve();
+        expect( fitBounds ).not.toHaveBeenCalled();
+        capturedGpxEmitters[ 0 ]._fire( 'loaded' );
+        await Promise.resolve();
+        await Promise.resolve();
+        expect( fitBounds ).toHaveBeenCalledTimes( 1 );
+        expect( fitBounds ).toHaveBeenCalledWith( 'all' );
+    } );
+
+    it.each( [ 'all', 'gpx' ] as const )(
+        'waits for GPX before fitting %s when feed points exist',
+        async ( mapcenter ) => {
+            mockFetch( [ { feed_name: 'timo' } ] );
+            jest.spyOn(
+                MarkerManager.prototype,
+                'addPoint'
+            ).mockImplementation( () => {} );
+            jest.spyOn(
+                LineManager.prototype,
+                'addPointToLine'
+            ).mockImplementation( () => {} );
+            const fitBounds = jest.spyOn(
+                BoundsManager.prototype,
+                'fitBounds'
+            );
+            const { Spotmap } = await import( '../Spotmap' );
+            const s = new Spotmap( makeOptions( { gpx: tracks, mapcenter } ) );
+            await s.initMap();
+            expect( fitBounds ).not.toHaveBeenCalled();
+            capturedGpxEmitters.forEach( ( emitter ) =>
+                emitter._fire( 'loaded' )
+            );
+            await Promise.resolve();
+            await Promise.resolve();
+            expect( fitBounds ).toHaveBeenCalledTimes( 1 );
+            expect( fitBounds ).toHaveBeenCalledWith( mapcenter );
+        }
+    );
+
+    it( 'fits the feed immediately when GPX is not part of the selected view', async () => {
+        mockFetch( [ { feed_name: 'timo' } ] );
+        jest.spyOn( MarkerManager.prototype, 'addPoint' ).mockImplementation(
+            () => {}
+        );
+        jest.spyOn( LineManager.prototype, 'addPointToLine' ).mockImplementation(
+            () => {}
+        );
+        const fitBounds = jest.spyOn( BoundsManager.prototype, 'fitBounds' );
+        const { Spotmap } = await import( '../Spotmap' );
+        const s = new Spotmap(
+            makeOptions( { gpx: tracks, mapcenter: 'feeds' } )
+        );
+        await s.initMap();
+        expect( fitBounds ).toHaveBeenCalledTimes( 1 );
+        expect( fitBounds ).toHaveBeenCalledWith( 'feeds' );
+        capturedGpxEmitters.forEach( ( emitter ) => emitter._fire( 'loaded' ) );
+        await Promise.resolve();
+        await Promise.resolve();
+        expect( fitBounds ).toHaveBeenCalledTimes( 1 );
+    } );
+
+    it( 'shows the empty state when no feed points or visible tracks remain', async () => {
+        mockFetch( { empty: true } );
+        jest.spyOn( BoundsManager.prototype, 'getBounds' ).mockReturnValue(
+            invalidBounds() as unknown as L.LatLngBounds
+        );
+        const error = jest.spyOn( console, 'error' ).mockImplementation( () => {} );
+        const fitBounds = jest.spyOn( BoundsManager.prototype, 'fitBounds' );
+        const { Spotmap } = await import( '../Spotmap' );
+        const s = new Spotmap( makeOptions( { gpx: [ tracks[ 0 ] ] } ) );
+        await s.initMap();
+        capturedGpxEmitters[ 0 ]._fire( 'error', { err: 'failed' } );
+        await Promise.resolve();
+        await Promise.resolve();
+        expect( error ).toHaveBeenCalledTimes( 1 );
+        expect( fitBounds ).not.toHaveBeenCalled();
+        expect( s.map.setView ).toHaveBeenCalledWith(
+            [ 0, 0 ],
+            12,
+            { animate: false }
+        );
+    } );
+
+    it( 'reports failed tracks and fits the tracks that did load', async () => {
+        mockFetch( { empty: true } );
+        const error = jest
+            .spyOn( console, 'error' )
+            .mockImplementation( () => {} );
+        const fitBounds = jest.spyOn( BoundsManager.prototype, 'fitBounds' );
+        const { Spotmap } = await import( '../Spotmap' );
+        const s = new Spotmap( makeOptions( { gpx: tracks } ) );
+        await s.initMap();
+        capturedGpxEmitters[ 0 ]._fire( 'error', { err: 'failed' } );
+        expect( error ).toHaveBeenCalledWith(
+            'Spotmap: failed to load GPX track:',
+            tracks[ 0 ].url,
+            'failed'
+        );
+        expect( fitBounds ).not.toHaveBeenCalled();
+        capturedGpxEmitters[ 1 ]._fire( 'loaded' );
+        await Promise.resolve();
+        await Promise.resolve();
+        expect( fitBounds ).toHaveBeenCalledTimes( 1 );
+    } );
+
+    it( 'does not fit after the map is destroyed', async () => {
+        mockFetch( { empty: true } );
+        const fitBounds = jest.spyOn( BoundsManager.prototype, 'fitBounds' );
+        const { Spotmap } = await import( '../Spotmap' );
+        const s = new Spotmap( makeOptions( { gpx: tracks } ) );
+        await s.initMap();
+        s.destroy();
+        capturedGpxEmitters.forEach( ( emitter ) => emitter._fire( 'loaded' ) );
+        await Promise.resolve();
+        await Promise.resolve();
+        expect( fitBounds ).not.toHaveBeenCalled();
     } );
 } );
 

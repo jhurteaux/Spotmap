@@ -35,7 +35,7 @@ import { LodManager } from './LodManager';
 export class Spotmap {
     readonly options: SpotmapOptions;
     map!: L.Map;
-    layers: SpotmapLayers = { feeds: {}, gpx: {} };
+    layers: SpotmapLayers = { feeds: {}, gpx: [] };
 
     private dataFetcher!: DataFetcher;
     private layerManager!: LayerManager;
@@ -307,7 +307,7 @@ export class Spotmap {
                 }
             }
 
-            this.loadGpxTracks( response );
+            const gpxLoads = this.loadGpxTracks();
             this.addLastPointMarkers();
 
             this.lodManager = new LodManager(
@@ -328,7 +328,32 @@ export class Spotmap {
                 }
             } );
 
-            if (
+            const noFeedPoints = !! ( response.empty || response.error );
+            const fitAfterGpx =
+                gpxLoads.length > 0 &&
+                ( this.options.mapcenter === 'all' ||
+                    this.options.mapcenter === 'gpx' ||
+                    noFeedPoints );
+
+            if ( fitAfterGpx ) {
+                const mode =
+                    noFeedPoints && this.options.mapcenter !== 'gpx'
+                        ? 'all'
+                        : this.options.mapcenter;
+                void Promise.all( gpxLoads ).then( () => {
+                    if ( this._destroyed || ! this.map ) {
+                        return;
+                    }
+                    if (
+                        noFeedPoints &&
+                        ! this.boundsManager.getBounds( mode ).isValid()
+                    ) {
+                        this.showEmptyState();
+                    } else {
+                        this.boundsManager.fitBounds( mode );
+                    }
+                } );
+            } else if (
                 ( response.empty || response.error ) &&
                 ( ! this.options.gpx || this.options.gpx.length === 0 )
             ) {
@@ -434,11 +459,12 @@ export class Spotmap {
 
     // ------- Private helpers -------
 
-    private loadGpxTracks( response: AjaxResponse ): void {
+    private loadGpxTracks(): Promise< void >[] {
         if ( ! this.options.gpx ) {
-            return;
+            return [];
         }
 
+        const loads: Promise< void >[] = [];
         for ( const entry of this.options.gpx ) {
             const color = this.layerManager.getGpxColor( entry.color );
             const gpxOptions = {
@@ -465,19 +491,18 @@ export class Spotmap {
                 : '';
 
             const lines: L.Polyline[] = [];
+            let finishLoading!: () => void;
+            loads.push(
+                new Promise< void >( ( resolve ) => {
+                    finishLoading = resolve;
+                } )
+            );
+
             const track = new L.GPX( entry.url, gpxOptions )
                 .on( 'loaded', () => {
+                    finishLoading();
                     if ( this._destroyed || ! this.map ) {
                         return;
-                    }
-                    if (
-                        this.options.mapcenter === 'gpx' ||
-                        response.empty ||
-                        response.error
-                    ) {
-                        this.boundsManager.fitBounds(
-                            this.options.mapcenter === 'gpx' ? 'gpx' : 'all'
-                        );
                     }
                     const statsHtml = buildGpxStatsHtml(
                         track as unknown as GpxTrackStats
@@ -488,6 +513,14 @@ export class Spotmap {
                         line.setPopupContent( fullHtml );
                     }
                 } )
+                .on( 'error', ( e: L.LeafletEvent & { err?: unknown } ) => {
+                    console.error(
+                        'Spotmap: failed to load GPX track:',
+                        entry.url,
+                        e.err
+                    ); // eslint-disable-line no-console
+                    finishLoading();
+                } )
                 .on( 'addline', ( e: L.LeafletEvent ) => {
                     const line = ( e as L.LeafletEvent & { line: L.Polyline } )
                         .line;
@@ -496,17 +529,19 @@ export class Spotmap {
                 } );
 
             const html = ` ${ getColorDot( color ) }${ downloadLink }`;
-            this.layers.gpx[ entry.name ] = {
+            const layer = {
                 featureGroup: L.featureGroup( [ track ] ),
             };
+            this.layers.gpx.push( layer );
             if ( entry.visible !== false ) {
-                this.layers.gpx[ entry.name ].featureGroup.addTo( this.map );
+                layer.featureGroup.addTo( this.map );
             }
             this.layerManager.layerControl.addOverlay(
-                this.layers.gpx[ entry.name ].featureGroup,
+                layer.featureGroup,
                 entry.name + html
             );
         }
+        return loads;
     }
 
     private refreshLastPointMarkerForFeed( feedName: string ): void {
