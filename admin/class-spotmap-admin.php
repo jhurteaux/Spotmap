@@ -413,16 +413,12 @@ class Spotmap_Admin
             return 0;
         }
 
-        $filepath  = get_attached_file($attachment_id);
-        $file_type = wp_check_filetype($filepath);
-        if (! in_array($file_type['type'], [ 'image/jpeg', 'image/tiff' ], true)) {
-            return 0;
-        }
-        $exif = exif_read_data($filepath, 0, true);
+        $exif = $this->read_attachment_exif($attachment_id);
         if (! isset($exif['GPS'])) {
             return 0;
         }
-        if (! isset($exif['EXIF']['DateTimeOriginal'])) {
+        $timestamp = self::get_photo_timestamp($exif);
+        if ($timestamp === null) {
             return 0;
         }
         if (! isset($exif['GPS']['GPSLatitude'], $exif['GPS']['GPSLatitudeRef'],
@@ -432,7 +428,6 @@ class Spotmap_Admin
 
         $latitude  = $this->gps($exif['GPS']['GPSLatitude'], $exif['GPS']['GPSLatitudeRef']);
         $longitude = $this->gps($exif['GPS']['GPSLongitude'], $exif['GPS']['GPSLongitudeRef']);
-        $timestamp = strtotime($exif['EXIF']['DateTimeOriginal']);
         $inserted = 0;
         foreach ($media_feeds as $feed) {
             $feed_name = $feed['name'] ?? 'media';
@@ -454,6 +449,34 @@ class Spotmap_Admin
         return $inserted;
     }
 
+    private function read_attachment_exif($attachment_id): ?array
+    {
+        $filepath  = get_attached_file($attachment_id);
+        $file_type = wp_check_filetype($filepath);
+        if (! in_array($file_type['type'], [ 'image/jpeg', 'image/tiff' ], true)) {
+            return null;
+        }
+        $exif = exif_read_data($filepath, 0, true);
+        return $exif === false ? null : $exif;
+    }
+
+    /**
+     * DateTimeOriginal is the camera's local time without a zone. Use the offset
+     * recorded with it, or the site timezone if the photo has none.
+     */
+    public static function get_photo_timestamp(array $exif): ?int
+    {
+        // Older PHP versions don't know the OffsetTimeOriginal tag by name.
+        $offset   = $exif['EXIF']['OffsetTimeOriginal'] ?? $exif['EXIF']['UndefinedTag:0x9011'] ?? '';
+        $timezone = preg_match('/^[+-]\d{2}:\d{2}$/', $offset) ? new DateTimeZone($offset) : wp_timezone();
+        $taken    = DateTimeImmutable::createFromFormat(
+            'Y:m:d H:i:s',
+            $exif['EXIF']['DateTimeOriginal'] ?? '',
+            $timezone
+        );
+        return $taken && $taken->getTimestamp() > 0 ? $taken->getTimestamp() : null;
+    }
+
     public function import_existing_media(): int
     {
         $media_feeds = array_filter(
@@ -473,6 +496,12 @@ class Spotmap_Admin
         $imported = 0;
         foreach ($attachments as $attachment) {
             if ($this->db->does_media_exist($attachment->ID)) {
+                // Corrects medias previously imported with a wrong timezone.
+                $exif      = $this->read_attachment_exif($attachment->ID);
+                $timestamp = $exif ? self::get_photo_timestamp($exif) : null;
+                if ($timestamp !== null) {
+                    $this->db->update_media_time($attachment->ID, $timestamp);
+                }
                 continue;
             }
             $imported += $this->add_images_to_map($attachment->ID);

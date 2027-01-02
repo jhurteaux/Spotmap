@@ -740,6 +740,16 @@ class Spotmap_Database
         ));
         return (bool) $result;
     }
+    public function update_media_time(int $attachment_id, int $time): void
+    {
+        global $wpdb;
+        $wpdb->update(
+            $wpdb->prefix . 'spotmap_points',
+            [ 'time' => $time ],
+            [ 'model' => $attachment_id, 'type' => 'MEDIA' ]
+        );
+    }
+
     public function delete_media_point($attachment_id)
     {
         global $wpdb;
