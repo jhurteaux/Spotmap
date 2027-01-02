@@ -740,6 +740,17 @@ class Spotmap_Database
         ));
         return (bool) $result;
     }
+    public function get_media_timezone(int $attachment_id): ?string
+    {
+        global $wpdb;
+        $zone = $wpdb->get_var($wpdb->prepare(
+            "SELECT local_timezone FROM {$wpdb->prefix}spotmap_points
+             WHERE model = %d AND type = 'MEDIA' AND local_timezone IS NOT NULL LIMIT 1",
+            $attachment_id
+        ));
+        return $zone ?: null;
+    }
+
     public function update_media_time(int $attachment_id, int $time): void
     {
         global $wpdb;

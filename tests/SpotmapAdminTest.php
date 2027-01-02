@@ -30,8 +30,11 @@ class SpotmapAdminTest extends WP_UnitTestCase
 
         $this->assertSame($utc + 5 * HOUR_IN_SECONDS, Spotmap_Admin::get_photo_timestamp($exif));
 
+        $muscat = new DateTimeZone('Asia/Muscat');
+        $this->assertSame($utc - 4 * HOUR_IN_SECONDS, Spotmap_Admin::get_photo_timestamp($exif, $muscat));
+
         $exif['EXIF']['UndefinedTag:0x9011'] = '+01:00';
-        $this->assertSame($utc - HOUR_IN_SECONDS, Spotmap_Admin::get_photo_timestamp($exif));
+        $this->assertSame($utc - HOUR_IN_SECONDS, Spotmap_Admin::get_photo_timestamp($exif, $muscat));
 
         $this->assertNull(Spotmap_Admin::get_photo_timestamp([ 'EXIF' => [] ]));
     }

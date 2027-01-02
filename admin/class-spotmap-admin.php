@@ -340,6 +340,14 @@ class Spotmap_Admin
                 [ $data['zoneName'], $row->id ]
             )
         );
+        // A photo without an offset can only be dated correctly once its timezone is known.
+        if ($row->type === 'MEDIA' && ! empty($data['zoneName'])) {
+            $exif      = $this->read_attachment_exif($row->model);
+            $timestamp = $exif ? self::get_photo_timestamp($exif, new DateTimeZone($data['zoneName'])) : null;
+            if ($timestamp !== null) {
+                $this->db->update_media_time((int) $row->model, $timestamp);
+            }
+        }
         wp_schedule_single_event(time() + 2, 'spotmap_get_timezone_hook');
     }
 
@@ -462,13 +470,14 @@ class Spotmap_Admin
 
     /**
      * DateTimeOriginal is the camera's local time without a zone. Use the offset
-     * recorded with it, or the site timezone if the photo has none.
+     * recorded with it. Without one, use the timezone of the photo's location if
+     * known, else the site timezone.
      */
-    public static function get_photo_timestamp(array $exif): ?int
+    public static function get_photo_timestamp(array $exif, ?DateTimeZone $location_timezone = null): ?int
     {
         // Older PHP versions don't know the OffsetTimeOriginal tag by name.
         $offset   = $exif['EXIF']['OffsetTimeOriginal'] ?? $exif['EXIF']['UndefinedTag:0x9011'] ?? '';
-        $timezone = preg_match('/^[+-]\d{2}:\d{2}$/', $offset) ? new DateTimeZone($offset) : wp_timezone();
+        $timezone = preg_match('/^[+-]\d{2}:\d{2}$/', $offset) ? new DateTimeZone($offset) : ($location_timezone ?? wp_timezone());
         $taken    = DateTimeImmutable::createFromFormat(
             'Y:m:d H:i:s',
             $exif['EXIF']['DateTimeOriginal'] ?? '',
@@ -498,7 +507,10 @@ class Spotmap_Admin
             if ($this->db->does_media_exist($attachment->ID)) {
                 // Corrects medias previously imported with a wrong timezone.
                 $exif      = $this->read_attachment_exif($attachment->ID);
-                $timestamp = $exif ? self::get_photo_timestamp($exif) : null;
+                $zone      = $this->db->get_media_timezone($attachment->ID);
+                $timestamp = $exif
+                    ? self::get_photo_timestamp($exif, $zone ? new DateTimeZone($zone) : null)
+                    : null;
                 if ($timestamp !== null) {
                     $this->db->update_media_time($attachment->ID, $timestamp);
                 }
@@ -506,6 +518,8 @@ class Spotmap_Admin
             }
             $imported += $this->add_images_to_map($attachment->ID);
         }
+        // Resumes the lookup for points still lacking a timezone.
+        wp_schedule_single_event(time(), 'spotmap_get_timezone_hook');
         return $imported;
     }
 
